@@ -486,7 +486,7 @@ impl From<bark::actions::lightning::receive::LightningReceive> for LightningRece
 				.amount_milli_satoshis()
 				.map(|a| bitcoin::Amount::from_msat_floor(a).to_sat()),
 			state: state.to_string(),
-			payment_preimage: Some(r.payment_preimage.to_string()),
+			payment_preimage: r.payment_preimage.map(|p| p.to_string()),
 			settled_at: None,
 			claim_destination: r.claim_destination.map(|a| a.to_string()),
 		}

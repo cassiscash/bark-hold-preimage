@@ -494,6 +494,48 @@ impl Wallet {
 		.await
 	}
 
+	/// Create an invoice for `payment_hash`, whose preimage is known
+	/// elsewhere and given later with
+	/// [`Self::provide_lightning_receive_preimage`].
+	///
+	/// The preimage must come before the claim window closes, or the
+	/// receive is abandoned and the payer refunded. `cltv_delta` keeps that
+	/// window open for longer. `expiry_secs` works as in
+	/// [`Self::bolt11_invoice`].
+	#[uniffi::method(default(description = None, token = None, expiry_secs = None, cltv_delta = None))]
+	pub async fn bolt11_invoice_for_payment_hash(
+		&self,
+		amount_sats: u64,
+		payment_hash: String,
+		description: Option<String>,
+		token: Option<String>,
+		expiry_secs: Option<u64>,
+		cltv_delta: Option<u16>,
+	) -> Result<types::LightningInvoice, Error> {
+		let core = self.core.clone();
+		run_async(async move {
+			core.bolt11_invoice_for_payment_hash(
+				amount_sats, payment_hash, description, token, expiry_secs, cltv_delta,
+			)
+			.await
+		})
+		.await
+	}
+
+	/// Give a receive created with [`Self::bolt11_invoice_for_payment_hash`]
+	/// its preimage, and claim the payment if it has already arrived.
+	pub async fn provide_lightning_receive_preimage(
+		&self,
+		payment_hash: String,
+		preimage: String,
+	) -> Result<types::LightningReceive, Error> {
+		let core = self.core.clone();
+		run_async(async move {
+			core.provide_lightning_receive_preimage(payment_hash, preimage).await
+		})
+		.await
+	}
+
 	#[uniffi::method(default(wait = false))]
 	pub async fn try_claim_all_lightning_receives(
 		&self,

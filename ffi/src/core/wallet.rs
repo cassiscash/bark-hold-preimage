@@ -8,7 +8,7 @@ use bip39::Mnemonic;
 use bitcoin::hex::FromHex;
 use jiff::SignedDuration;
 
-use ark::lightning::{Invoice, Offer, PaymentHash};
+use ark::lightning::{Invoice, Offer, PaymentHash, Preimage};
 use ark::{ProtocolEncoding, VtxoId};
 
 use bark::WalletSeed;
@@ -979,6 +979,61 @@ impl Wallet {
 			payment_hash: invoice.payment_hash().to_string(),
 			amount_sats,
 		})
+	}
+
+	/// Create an invoice for `payment_hash`, whose preimage is known
+	/// elsewhere and given later with
+	/// [`Self::provide_lightning_receive_preimage`].
+	///
+	/// The preimage must come before the claim window closes, or the
+	/// receive is abandoned and the payer refunded. `cltv_delta` keeps that
+	/// window open for longer, see `Bolt11InvoiceBuilder::cltv_delta`.
+	/// `expiry_secs` works as in [`Self::bolt11_invoice`].
+	pub async fn bolt11_invoice_for_payment_hash(
+		&self,
+		amount_sats: u64,
+		payment_hash: String,
+		description: Option<String>,
+		token: Option<String>,
+		expiry_secs: Option<u64>,
+		cltv_delta: Option<u16>,
+	) -> Result<types::LightningInvoice, Error> {
+		let payment_hash_obj =
+			PaymentHash::from_str(&payment_hash).context("invalid payment hash")?;
+		let amount = bitcoin::Amount::from_sat(amount_sats);
+		let invoice = self
+			.inner
+			.bolt11_invoice_builder()
+			.amount(amount)
+			.payment_hash(payment_hash_obj)
+			.cltv_delta(cltv_delta.map(bitcoin_ext::BlockDelta::from))
+			.description(description)
+			.expiry(expiry_secs.map(std::time::Duration::from_secs))
+			.token(token)
+			.build()
+			.await?;
+		Ok(types::LightningInvoice {
+			invoice: invoice.to_string(),
+			payment_hash: invoice.payment_hash().to_string(),
+			amount_sats,
+		})
+	}
+
+	/// Give a receive created with [`Self::bolt11_invoice_for_payment_hash`]
+	/// its preimage, and claim the payment if it has already arrived.
+	pub async fn provide_lightning_receive_preimage(
+		&self,
+		payment_hash: String,
+		preimage: String,
+	) -> Result<types::LightningReceive, Error> {
+		let payment_hash_obj =
+			PaymentHash::from_str(&payment_hash).context("invalid payment hash")?;
+		let preimage_obj = Preimage::from_str(&preimage).context("invalid preimage")?;
+		let state = self
+			.inner
+			.provide_lightning_receive_preimage(payment_hash_obj, preimage_obj)
+			.await?;
+		Ok(state.into())
 	}
 
 	pub async fn try_claim_all_lightning_receives(

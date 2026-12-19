@@ -145,6 +145,31 @@ pub struct Bolt11InvoiceForAddressArgs {
 
 #[derive(Serialize, Deserialize, Tsify)]
 #[serde(rename_all = "camelCase")]
+pub struct Bolt11InvoiceForPaymentHashArgs {
+	pub amountSats: u64,
+	pub paymentHash: String,
+	#[tsify(optional)]
+	pub description: Option<String>,
+	#[tsify(optional)]
+	pub token: Option<String>,
+	/// Works as in [`Bolt11InvoiceArgs::expirySecs`].
+	#[tsify(optional)]
+	pub expirySecs: Option<u64>,
+	/// Blocks to ask the server for instead of the minimum, keeping the
+	/// claim window open for longer.
+	#[tsify(optional)]
+	pub cltvDelta: Option<u16>,
+}
+
+#[derive(Serialize, Deserialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct ProvideLightningReceivePreimageArgs {
+	pub paymentHash: String,
+	pub preimage: String,
+}
+
+#[derive(Serialize, Deserialize, Tsify)]
+#[serde(rename_all = "camelCase")]
 pub struct ProgressExitsArgs {
 	#[tsify(optional)]
 	pub feeRateSatPerVb: Option<u64>,
@@ -688,6 +713,34 @@ impl Wallet {
 		Ok(self.core.bolt11_invoice_for_address(
 			args.amountSats, args.claimDestination, args.description, args.token, args.expirySecs,
 		).await?.into_ts()?)
+	}
+
+	/// Create an invoice for `paymentHash`, whose preimage is known
+	/// elsewhere and given later with `provideLightningReceivePreimage`.
+	///
+	/// The preimage must come before the claim window closes, or the
+	/// receive is abandoned and the payer refunded.
+	#[wasm_bindgen(js_name = bolt11InvoiceForPaymentHash)]
+	pub async fn bolt11_invoice_for_payment_hash(
+		&self,
+		args: Ts<Bolt11InvoiceForPaymentHashArgs>,
+	) -> Result<Ts<LightningInvoice>, JsError> {
+		let args = args.to_rust()?;
+		Ok(self.core.bolt11_invoice_for_payment_hash(
+			args.amountSats, args.paymentHash, args.description, args.token, args.expirySecs,
+			args.cltvDelta,
+		).await?.into_ts()?)
+	}
+
+	/// Give a receive created with `bolt11InvoiceForPaymentHash` its
+	/// preimage, and claim the payment if it has already arrived.
+	#[wasm_bindgen(js_name = provideLightningReceivePreimage)]
+	pub async fn provide_lightning_receive_preimage(
+		&self,
+		args: Ts<ProvideLightningReceivePreimageArgs>,
+	) -> Result<Ts<LightningReceive>, JsError> {
+		let args = args.to_rust()?;
+		Ok(self.core.provide_lightning_receive_preimage(args.paymentHash, args.preimage).await?.into_ts()?)
 	}
 
 	#[wasm_bindgen(js_name = tryClaimAllLightningReceives)]
